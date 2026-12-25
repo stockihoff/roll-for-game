@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roll for Game</title>
+<meta name="claude:search" content="A game picker for a Steam library. Roll three dice for a genre, a play history and a game, or answer four quick questions, and it picks something to play with a reason. Has rerolls, held dice, a bench for games to skip and a launch button. Plum page with a raspberry felt dice tray. Also called a random game picker or backlog picker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Gabarito:wght@700;800&display=swap">
+<style>
+/* One evening palette in both themes: plum room, raspberry felt, mint for the thing to press. */
+:root{color-scheme:dark;--bg:#2a0f2d;--deep:#1d0820;--felt:#93204f;--felt2:#7b1841;--rim:#f0b48c;--ink:#fff1ea;--soft:#e2bfcd;--line:#5a2f5c;--go:#8ff0c8;--goink:#0d3327;--d8:#ffd166;--d6:#79dcd0;--d20:#fff3e6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:Gabarito,Figtree,system-ui,sans-serif;font-weight:800;line-height:1.08;margin:0;text-wrap:balance}
+p{margin:0}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+button,.btn{font:700 16px/1.2 Figtree,system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:12px;border:2px solid transparent;cursor:pointer;color:var(--ink);background:#4a2150;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.btn:hover{filter:brightness(1.12)}button:disabled{opacity:.55;cursor:default;filter:none}
+.go{background:var(--go);color:var(--goink)}
+:focus-visible{outline:3px solid var(--go);outline-offset:3px}
+a{color:var(--go)}[hidden]{display:none!important}
+.small{font-size:14px;color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;justify-content:space-between;padding-block:22px 18px}
+h1{font-size:clamp(32px,4.4vw,44px)}
+.tabs{display:flex;background:var(--deep);border-radius:14px;padding:4px}
+.tabs button{background:none;border-radius:10px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--deep)}
+</style>
+<header class="wrap">
+  <div><h1>Roll for Game</h1><p class="small" id="count">Loading your library</p></div>
+  <div class="tabs" role="tablist" aria-label="How to pick">
+    <button role="tab" id="tab-dice" aria-controls="dice" aria-selected="true">Roll the dice</button>
+    <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="false">Ask me</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;gap:22px;padding-bottom:34px}
+@media(min-width:980px){main{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+.stage{background:var(--felt);border-radius:26px;border:10px solid var(--rim);box-shadow:inset 0 12px 0 var(--felt2);padding:clamp(20px,3vw,34px) clamp(10px,2.4vw,30px) 22px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.dice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,1.4vw,18px);margin:auto 0}
+.die{text-align:center;display:flex;flex-direction:column;align-items:center}
+.die canvas{width:100%;max-width:230px;aspect-ratio:1;display:block}
+.die .big{font-size:clamp(17px,2.5vw,25px);min-height:2.2em;display:flex;align-items:center;justify-content:center}
+.die p{font-size:14px;color:#ffd9e4}
+.hold{margin-top:8px;padding-inline:14px;background:var(--felt2);font-size:15px}
+.hold[aria-pressed=true]{background:var(--ink);color:var(--deep)}
+.act{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:center}
+.act .go{font-size:20px;min-height:56px;padding-inline:34px;border-radius:16px}
+.act p{color:#ffd9e4}
+fieldset{border:0;padding:0;margin:0}
+legend{font:700 clamp(18px,2.2vw,21px)/1.2 Gabarito,Figtree,sans-serif;padding:0;margin-bottom:9px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts label{position:relative;cursor:pointer}
+.opts input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;font-size:16px}
+.opts span{display:flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:12px;background:var(--felt2);font-weight:600}
+.opts input:checked+span{background:var(--ink);color:var(--deep)}
+.opts input:focus-visible+span{outline:3px solid var(--go);outline-offset:2px}
+#ask{gap:20px}
+</style>
+<main class="wrap">
+  <section class="stage" id="dice" role="tabpanel" aria-labelledby="tab-dice">
+    <div class="dice" id="tray">
+      <div class="die"><canvas id="c0" role="img" aria-label="Genre die"></canvas><p>Genre</p><div class="big" id="l0">Eight sides</div><button class="hold" id="h0" aria-pressed="false" disabled>Hold</button></div>
+      <div class="die"><canvas id="c1" role="img" aria-label="History die"></canvas><p>History</p><div class="big" id="l1">Six sides</div><button class="hold" id="h1" aria-pressed="false" disabled>Hold</button></div>
+      <div class="die"><canvas id="c2" role="img" aria-label="Game die"></canvas><p>Game</p><div class="big" id="l2">Twenty sides</div></div>
+    </div>
+    <div class="act"><button class="go" id="roll">Roll</button><p class="small" id="left"></p></div>
+  </section>
+
+  <form class="stage" id="ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
+    <div id="qs" style="display:grid;gap:20px"></div>
+    <div class="act"><button class="go" id="find">Find my game</button><p class="small">Steam doesn't list how long games take, so time is a guess from each game's tags.</p></div>
+  </form>
+
+  <style>
+  .card{background:var(--ink);color:#2a0f2d;border-radius:26px;overflow:hidden;display:flex;flex-direction:column}
+  .art{position:relative;aspect-ratio:460/215;overflow:hidden;background:var(--c,#4a2150);color:#1d0820;flex:none}
+  .art svg{position:absolute;right:-6%;top:-22%;height:150%;opacity:.32}
+  .art b{position:absolute;left:20px;right:20px;bottom:14px;font:800 clamp(24px,3.6vw,34px)/1 Gabarito,Figtree,sans-serif;overflow-wrap:break-word}
+  .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .body{padding:20px 22px 22px;display:flex;flex-direction:column;gap:12px;flex:1}
+  .body h2{font-size:clamp(25px,3vw,32px)}
+  .body .small{color:#6b4a66}
+  .facts{display:flex;flex-wrap:wrap;gap:4px 22px;margin:0}.facts div{display:flex;flex-direction:column-reverse}
+  .facts dt{font-size:14px;color:#6b4a66}.facts dd{margin:0;font:800 21px/1.15 Gabarito,Figtree,sans-serif}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:6px}
+  .btns>*{flex:1 1 auto}.btns .go{background:#0f6b4f;color:#fff;flex-basis:100%;font-size:18px;min-height:52px}
+  .btns .alt{background:#ecd3d3;color:#2a0f2d}
+  .card :focus-visible{outline-color:#0f6b4f}
+  </style>
+  <section class="card" id="card" aria-live="polite" aria-label="Tonight's game"></section>
+</main>
+
+<style>
+.run{background:var(--deep);padding-block:30px 34px}
+.run h2,.key h2,.bench h2{font-size:clamp(23px,3vw,30px)}
+.run .small{margin-top:4px}
+#short{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+#short button{width:100%;height:100%;justify-content:flex-start;text-align:left;background:#38163b;padding:10px 14px;gap:14px;font-weight:600}
+#short button:disabled{opacity:1}
+#short .n{font:800 20px/1 Gabarito,sans-serif;color:var(--d8);flex:none;min-width:26px}
+#short .t{display:block}#short small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+#short [aria-current=true]{background:var(--go);color:var(--goink)}
+#short [aria-current=true] small,#short [aria-current=true] .n{color:inherit}
+</style>
+<section class="run"><div class="wrap"><h2 id="shorth">In the running</h2><p class="small" id="shortp"></p><ol id="short"></ol></div></section>
+
+<style>
+.key{padding-block:34px}
+.faces{display:grid;gap:26px 34px;margin-top:18px}
+@media(min-width:760px){.faces{grid-template-columns:1fr 1fr}}
+.faces h3{font-size:19px;margin-bottom:8px}
+.faces button{width:100%;background:none;border:0;border-radius:8px;display:grid;grid-template-columns:28px minmax(0,1fr) 90px 34px;gap:10px;justify-content:stretch;text-align:left;padding:6px 8px;font-weight:600}
+.faces button:hover{background:#38163b}.faces button[aria-pressed=true]{background:#4a2150}
+.faces i{height:10px;border-radius:5px;background:#43204a;overflow:hidden;display:block}.faces i u{display:block;height:100%;background:var(--k)}
+.faces em{font-style:normal;text-align:right;color:var(--soft)}
+.faces .n{font:800 18px/1 Gabarito,sans-serif;color:var(--k)}
+.rules{display:grid;gap:14px 34px;margin-top:26px}@media(min-width:760px){.rules{grid-template-columns:1fr 1fr 1fr}}
+.rules b{display:block;font:800 19px/1.2 Gabarito,sans-serif}
+.bench{border-top:1px solid var(--line);padding-block:28px 44px}
+#benched{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#say{position:fixed;inset-inline:16px;bottom:16px;margin:auto;width:fit-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--deep);border-radius:14px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:14px;font-weight:600;box-shadow:0 8px 0 #0006}
+#say button{background:var(--deep);color:var(--ink)}
+</style>
+<section class="key wrap">
+  <h2>What the dice mean</h2>
+  <p class="small">Tap a face to hold that die on it, so every roll stays in that group.</p>
+  <div class="faces"><div style="--k:var(--d8)"><h3>Genre</h3><div id="f0"></div></div><div style="--k:var(--d6)"><h3>History</h3><div id="f1"></div></div></div>
+  <div class="rules">
+    <p><b>Roll 2 to 19</b>The game die picks from a shortlist that fits the other two.</p>
+    <p><b>Natural 20</b>You choose anything on the shortlist.</p>
+    <p><b>Natural 1</b>Fate ignores the other dice and hands you the game you played longest ago.</p>
+  </div>
+</section>
+<section class="bench wrap"><h2>On the bench</h2><p class="small" id="benchp"></p><div id="benched"></div></section>
+<div id="say" role="status" hidden><span></span><button>Undo</button></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+const one = a => a[rnd(a.length)];
+const DAY = 86400, now = Date.now() / 1000;
+const REROLLS = 3;
+
+/* ---------- sample library: used until library.json exists ----------
+   [appid, name, hours played, days since last played, tags, ways to play] */
+const SAMPLE = [
+[620,'Portal 2',14,900,'Puzzle,Co-op,Platformer,First-Person,Story Rich','solo,coop,local,pad'],
+[413150,'Stardew Valley',86,40,'Farming Sim,Life Sim,Relaxing,RPG,Cozy','solo,coop,pad'],
+[1145360,'Hades',31,210,'Action Roguelike,Hack and Slash,Mythology,Roguelite,Action','solo,pad'],
+[367520,'Hollow Knight',9,480,'Metroidvania,Souls-like,Platformer,Difficult,Exploration','solo,pad'],
+[105600,'Terraria',52,700,'Sandbox,Survival,Crafting,Adventure,Open World','solo,coop,versus,pad'],
+[504230,'Celeste',1.4,620,'Precision Platformer,Difficult,Platformer,Story Rich','solo,pad'],
+[646570,'Slay the Spire',44,95,'Deckbuilding,Card Game,Roguelike,Turn-Based,Strategy','solo,pad'],
+[289070,"Sid Meier's Civilization VI",61,300,'4X,Turn-Based Strategy,Strategy,Historical','solo,versus,coop'],
+[252950,'Rocket League',120,150,'Football (Soccer),Sports,Racing,Competitive,Fast-Paced','versus,coop,local,pad'],
+[427520,'Factorio',18,520,'Automation,Base Building,Resource Management,Sandbox','solo,coop'],
+[294100,'RimWorld',0,0,'Colony Sim,Base Building,Survival,Strategy','solo'],
+[548430,'Deep Rock Galactic',27,60,'Co-op,FPS,Shooter,Class-Based,Action','solo,coop,pad'],
+[550,'Left 4 Dead 2',38,1500,'Zombies,FPS,Co-op,Shooter,Action','solo,coop,versus,local,pad'],
+[227300,'Euro Truck Simulator 2',22,260,'Driving,Simulation,Relaxing,Open World','solo,coop,pad'],
+[264710,'Subnautica',6,1100,'Survival,Open World,Exploration,Underwater,Crafting','solo,pad'],
+[632470,'Disco Elysium',3,440,'RPG,Story Rich,Detective,Choices Matter','solo,pad'],
+[292030,'The Witcher 3: Wild Hunt',47,1300,'Open World,RPG,Story Rich,Action RPG','solo,pad'],
+[489830,'Skyrim Special Edition',74,820,'Open World,RPG,Exploration,Fantasy','solo,pad'],
+[960090,'Bloons TD 6',33,12,'Tower Defense,Strategy,Casual,Co-op','solo,coop'],
+[2379780,'Balatro',19,21,'Card Game,Deckbuilding,Roguelike,Casual','solo,pad'],
+[1794680,'Vampire Survivors',11,330,'Action Roguelike,Bullet Hell,Arcade,Casual','solo,coop,local,pad'],
+[1245620,'ELDEN RING',0,0,'Souls-like,Open World,RPG,Difficult,Action RPG','solo,coop,versus,pad'],
+[590380,'Into the Breach',0.8,730,'Turn-Based Tactics,Strategy,Roguelike,Puzzle','solo,pad'],
+[255710,'Cities: Skylines',25,990,'City Builder,Simulation,Management,Relaxing','solo'],
+[322330,"Don't Starve Together",7,1250,'Survival,Co-op,Crafting,Difficult','coop,versus,pad'],
+[1426210,'It Takes Two',0,0,'Co-op,Split Screen,Platformer,Adventure,Story Rich','coop,local,pad'],
+[728880,'Overcooked! 2',8,400,'Co-op,Party Game,Casual,Funny','solo,coop,versus,local,pad'],
+[690790,'DiRT Rally 2.0',1.2,560,'Racing,Driving,Difficult,Simulation','solo,versus,pad'],
+[1551360,'Forza Horizon 5',29,75,'Racing,Open World,Driving,Arcade','solo,coop,versus,pad'],
+[1290000,'PowerWash Simulator',5,180,'Relaxing,Simulation,Cozy,Casual','solo,coop,pad'],
+[753640,'Outer Wilds',0,0,'Exploration,Mystery,Space,Adventure','solo,pad'],
+[653530,'Return of the Obra Dinn',0,0,'Detective,Mystery,Puzzle,Story Rich','solo,pad'],
+[736260,'Baba Is You',2.5,680,'Puzzle,Logic,Minimalist,Difficult','solo,pad'],
+[588650,'Dead Cells',16,370,'Action Roguelike,Metroidvania,Roguelite,Difficult','solo,pad'],
+[268910,'Cuphead',4,1400,"Difficult,Platformer,Co-op,Cartoon",'solo,coop,local,pad'],
+[1086940,"Baldur's Gate 3",0,0,'RPG,CRPG,Party-Based RPG,Story Rich,Turn-Based Combat','solo,coop,local,pad'],
+[435150,'Divinity: Original Sin 2',1.6,860,'CRPG,Turn-Based Combat,RPG,Co-op','solo,coop,local,pad'],
+[892970,'Valheim',34,540,'Survival,Open World,Crafting,Co-op','solo,coop,pad'],
+[582010,'Monster Hunter: World',0.5,930,'Action RPG,Co-op,Hunting,Difficult','solo,coop,pad'],
+[379720,'DOOM',12,1600,'FPS,Shooter,Action,Gore,Fast-Paced','solo,versus,pad'],
+[1237970,'Titanfall 2',10,450,'FPS,Shooter,Action,Fast-Paced,Mechs','solo,versus,pad'],
+[268500,'XCOM 2',0,0,'Turn-Based Tactics,Strategy,Turn-Based,Difficult','solo,pad'],
+[1455840,'Dorfromantik',3.5,230,'Relaxing,Cozy,Puzzle,City Builder','solo,pad'],
+[1055540,'A Short Hike',0,0,'Exploration,Cozy,Short,Relaxing,Adventure','solo,pad'],
+[239030,'Papers, Please',1.1,1900,'Simulation,Political,Choices Matter,Puzzle','solo'],
+[1092790,'Inscryption',0,0,'Card Game,Deckbuilding,Horror,Mystery','solo,pad'],
+[262060,'Darkest Dungeon',2.2,1700,'Dungeon Crawler,Turn-Based,Difficult,RPG','solo,pad'],
+[205100,'Dishonored',7,2100,'Stealth,Action,First-Person,Assassin','solo,pad'],
+[431240,'Golf With Your Friends',6,610,'Golf,Sports,Party Game,Casual','solo,versus,local,pad'],
+[228380,'Wreckfest',0,0,'Racing,Destruction,Driving,Arcade','solo,versus,pad'],
+[739630,'Phasmophobia',13,290,'Horror,Co-op,Online Co-Op,Detective','solo,coop'],
+[1562430,'DREDGE',0,0,'Fishing,Horror,Exploration,Adventure','solo,pad']
+].map(([id,n,h,d,t,p]) => ({id,n,m:Math.round(h*60),l:h?Math.round(now-d*DAY):0,t:t.split(','),p:p.split(',')}));
+
+/* ---------- what each face means ---------- */
+const set = s => new Set(s.split(','));
+/* "Action" and "Adventure" are on almost everything, so they only count among a game's top four tags. */
+const BROAD = set('Action,Adventure,Strategy,Simulation,Open World,Survival,Exploration');
+const GENRE = [
+ ['Action','#ff8a70',set("Action,FPS,Shooter,Third-Person Shooter,Hack and Slash,Souls-like,Action Roguelike,Fighting,Beat 'em up,Bullet Hell,Shoot 'Em Up,Top-Down Shooter,Stealth,Hero Shooter,Looter Shooter,Battle Royale,Spectacle fighter")],
+ ['Adventure and story','#f5b0d0',set('Adventure,Story Rich,Exploration,Open World,Point & Click,Visual Novel,Walking Simulator,Detective,Mystery,Interactive Fiction,Narration,Survival Horror')],
+ ['RPG','#c9a6ff',set('RPG,JRPG,CRPG,Action RPG,Party-Based RPG,Tactical RPG,Strategy RPG,MMORPG,Dungeon Crawler')],
+ ['Strategy and cards','#ffd166',set('Strategy,RTS,4X,Grand Strategy,Turn-Based Strategy,Turn-Based Tactics,Real-Time Tactics,Tower Defense,Card Game,Card Battler,Deckbuilding,Auto Battler,Board Game,MOBA')],
+ ['Sims and builders','#9fd8a4',set('Simulation,City Builder,Base Building,Colony Sim,Farming Sim,Life Sim,Management,Automation,Building,Survival,Sandbox,Resource Management,Open World Survival Craft,Job Simulator')],
+ ['Puzzles and platformers','#79dcd0',set('Puzzle,Platformer,Precision Platformer,2D Platformer,3D Platformer,Puzzle Platformer,Metroidvania,Logic,Hidden Object,Puzzle-Platformer')],
+ ['Racing and sports','#8fc7ff',set('Racing,Driving,Automobile Sim,Sports,Golf,Football (Soccer),Skateboarding,Basketball,Combat Racing,Snowboarding,Cycling,Fishing,Hockey,Tennis')],
+ ['Any genre','#fff3e6',null]];
+const old = g => g.l > 0 && now - g.l > 365 * DAY;
+const HIST = [
+ ['Never touched', g => g.m === 0],
+ ['Barely started', g => g.m > 0 && g.m < 120],
+ ['A few hours in', g => g.m >= 120 && g.m < 1200],
+ ['Old favourite', g => g.m >= 1200],
+ ['Gathering dust', g => g.m > 0 && old(g)],
+ ['Any history', () => true]];
+const HTIP = ['', 'under 2 hours', '2 to 20 hours', '20+ hours', 'not played in a year', ''];
+const inGenre = (g, i) => !GENRE[i][2] || g.t.some((t, k) => GENRE[i][2].has(t) && (!BROAD.has(t) || k < 4));
+
+/* ---------- questions ---------- */
+const QS = [
+ ['time','How long have you got?',[['short','Under an hour'],['mid','An hour or two'],['long','All evening']],'mid'],
+ ['mood','What are you in the mood for?',[['chill','Something chill'],['any','Either'],['hard','Something intense']],'any'],
+ ['who',"Who's playing?",[['solo','Just me'],['coop','Teaming up'],['local','Same couch'],['versus','Against people']],'solo'],
+ ['fam','New or familiar?',[['new','New to me'],['back','Pick something back up'],['fav','An old favourite'],['any','Surprise me']],'any']];
+const TAGS = {
+ short: set('Arcade,Roguelike,Roguelite,Action Roguelike,Casual,Puzzle,Card Game,Short,Racing,Platformer,Precision Platformer,Party Game,Sports,Fighting,Tower Defense,Bullet Hell,Minimalist,Deckbuilding'),
+ mid: set('Action,FPS,Shooter,Metroidvania,Platformer,Adventure,Stealth,Co-op,Hack and Slash,Mystery,Story Rich,Roguelite,Racing,Puzzle,Turn-Based Tactics,Third-Person Shooter'),
+ long: set('RPG,CRPG,JRPG,Open World,4X,Grand Strategy,Turn-Based Strategy,Strategy,Story Rich,City Builder,Survival,Colony Sim,Base Building,Automation,Action RPG,Party-Based RPG,Simulation,Sandbox,Management'),
+ chill: set('Relaxing,Cozy,Casual,Farming Sim,Life Sim,Wholesome,City Builder,Walking Simulator,Puzzle,Simulation,Short,Building,Fishing,Hidden Object,Exploration,Driving,Cute,Atmospheric'),
+ hard: set("Difficult,Souls-like,FPS,Shooter,Bullet Hell,Horror,Survival Horror,Action,Fast-Paced,Competitive,Hack and Slash,Precision Platformer,Fighting,Action Roguelike,Gore,Battle Royale,Beat 'em up")};
+const WHO = {solo:'solo',coop:'coop',local:'local',versus:'versus'};
+const FAM = {new:g=>g.m<120, back:g=>g.m>=120&&g.l>0&&now-g.l>60*DAY, fav:g=>g.m>=1200, any:()=>true};
+
+/* ---------- state ---------- */
+let lib = [], S = {mode:'dice', ans:{}, bench:[], roll:null, hold:[false,false], list:[], pick:null, why:'', note:'', left:REROLLS, choose:false, by:null};
+QS.forEach(q => S.ans[q[0]] = q[3]);
+const KEY = 'roll-for-game';
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const live = () => lib.filter(g => !S.bench.includes(g.id));
+const byId = id => lib.find(g => g.id === id);
+const sample = (a, n) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+
+/* ---------- picking by dice ---------- */
+function pot(g, h) {
+  const all = live(), f = (x, y) => all.filter(q => inGenre(q, x) && HIST[y][1](q));
+  let p = f(g, h); if (p.length) return [p, ''];
+  p = f(g, 5); if (p.length) return [p, `Nothing in ${GENRE[g][0]} matches "${HIST[h][0]}", so the history die sat this one out.`];
+  p = f(7, h); if (p.length) return [p, `You have no ${GENRE[g][0]} games to roll, so the genre die sat this one out.`];
+  return [all, 'Nothing fits those dice, so everything was in the running.'];
+}
+const slot = (d, n) => (d - 2) % n;
+function roll() {
+  if (!live().length) return;
+  if (S.roll && S.by === 'dice') { if (S.left < 1) S.left = REROLLS; else S.left--; }
+  const was = S.by === 'dice' && S.roll, r = [S.hold[0] ? S.roll[0] : rnd(8), S.hold[1] ? S.roll[1] : rnd(6), rnd(20) + 1];
+  const [p, note] = pot(r[0], r[1]);
+  if (!(was && was[0] === r[0] && was[1] === r[1] && S.list.length > 1)) S.list = sample(p, 18).map(g => g.id);
+  S.roll = r; S.note = note; S.by = 'dice'; S.choose = r[2] === 20;
+  if (r[2] === 20) { S.pick = null; S.why = ''; }
+  else if (r[2] === 1) {
+    const played = live().filter(g => g.m > 0 && g.l > 0).sort((a, b) => a.l - b.l);
+    const g = played[0] || one(live());
+    S.pick = g.id; S.note = '';
+    S.why = played[0] ? 'Natural 1. Of everything you have played, this is the one you left alone the longest.' : 'Natural 1. Fate picked this from your whole library.';
+  } else {
+    S.pick = S.list[slot(r[2], S.list.length)];
+    S.why = note ? `The game die came up ${r[2]}.` : `${GENRE[r[0]][0]}, ${HIST[r[1]][0].toLowerCase()}, and a ${r[2]} on the game die.`;
+  }
+  save(); throwDice([!S.hold[0], !S.hold[1], true]);
+}
+
+/* ---------- picking by questions ---------- */
+function score(g) {
+  const a = S.ans, hit = k => TAGS[k] ? g.t.filter(t => TAGS[k].has(t)) : [], T = hit(a.time), M = hit(a.mood);
+  const against = a.mood === 'chill' ? hit('hard').length : a.mood === 'hard' ? hit('chill').length : 0;
+  const wrong = a.time === 'short' ? hit('long').length : a.time === 'long' ? hit('short').length : 0;
+  return {g, T, M, s: Math.min(T.length, 3) * 2 - wrong + Math.min(M.length, 3) * 2.5 - against * 1.5 + (g.r ? -1 : 0)};
+}
+const list2 = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+function reason(x) {
+  /* only claim the answers that this game's tags back up */
+  const a = S.ans, g = x.g, out = [], tags = [...new Set([...x.M.slice(0, 2), ...x.T.slice(0, 2)])].slice(0, 3);
+  const adj = [x.T.length && {short:'short', long:'long'}[a.time], x.M.length && {chill:'chill', hard:'intense'}[a.mood]].filter(Boolean).join(', ');
+  const fit = `${adj[0] === 'i' ? 'an' : 'a'} ${adj ? adj + ' ' : ''}session${x.T.length && a.time === 'mid' ? ' of an hour or two' : ''}`;
+  out.push(tags.length ? `Tagged ${list2(tags)} on Steam, so it should suit ${fit}.` : "Its tags don't say much about your answers, so this one is more of a gamble.");
+  if (a.who !== 'solo' && g.p.includes(a.who)) out.push({coop:'It has co-op.',local:'You can play it on one screen.',versus:'You can play against other people.'}[a.who]);
+  if (g.m === 0) out.push('You own it and have never opened it.');
+  else if (a.fam === 'back' && g.l) out.push(`You put ${hours(g.m)} in, then stopped ${ago(g.l)}.`);
+  return out.join(' ');
+}
+function ask() {
+  if (!live().length) return;
+  const again = S.by === 'ask' && S.asked === JSON.stringify(S.ans);
+  if (again) { if (S.left < 1) S.left = REROLLS; else S.left--; } else S.left = REROLLS;
+  const a = S.ans, all = live(), who = g => g.p.includes(WHO[a.who]) || (a.who === 'solo' && !g.p.length);
+  S.note = '';
+  let p = all.filter(g => who(g) && FAM[a.fam](g));
+  if (!p.length) { p = all.filter(who); if (p.length) S.note = 'Nothing matched how familiar you wanted it, so that answer was dropped.'; }
+  if (!p.length) { p = all.filter(FAM[a.fam]); if (p.length) S.note = "None of your games list that way of playing, so that answer was dropped."; }
+  if (!p.length) { p = all; S.note = 'Nothing matched, so everything was in the running.'; }
+  let r = sample(p, p.length).map(score).sort((x, y) => y.s - x.s);
+  r = r.filter(x => x.s >= r[0].s - 6).slice(0, 12);
+  const pool = r.length > 1 ? r.filter(x => x.g.id !== S.pick) : r, w = pool.map(x => Math.pow(1.45, x.s - r[0].s));
+  let t = rnd(1e6) / 1e6 * w.reduce((x, y) => x + y, 0), i = 0; while (i < w.length - 1 && (t -= w[i]) > 0) i++;
+  S.list = r.map(x => x.g.id); S.pick = pool[i].g.id; S.why = reason(pool[i]); S.by = 'ask'; S.asked = JSON.stringify(a); S.choose = true;
+  save(); render(); showCard();
+}
+
+/* ---------- words ---------- */
+const hours = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.0', '')} hr`;
+function ago(l) {
+  const d = Math.max(0, Math.floor((now - l) / DAY)), n = (v, u) => `${v} ${u}${v > 1 ? 's' : ''} ago`;
+  if (l <= 2 * DAY) return 'before Steam kept dates';
+  return d < 1 ? 'today' : d < 45 ? n(d, 'day') : d < 365 ? n(Math.round(d / 30.4), 'month') : n(Math.floor(d / 365), 'year');
+}
+const kind = g => GENRE.find((x, i) => i < 7 && inGenre(g, i)) || ['Something else', GENRE[7][1]];
+const ICO = '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="none" stroke="#1d0820" stroke-width="3" stroke-linejoin="round" d="M50 4 90 27v46L50 96 10 73V27zM50 4 26 62h48zM10 27l16 35L10 73M90 27 74 62l16 11M26 62l24 34 24-34"/></svg>';
+
+/* ---------- drawing the page ---------- */
+function render(hide) {
+  const dice = S.mode === 'dice';
+  $('dice').hidden = !dice; $('ask').hidden = dice;
+  $('tab-dice').setAttribute('aria-selected', dice); $('tab-ask').setAttribute('aria-selected', !dice);
+  const mine = S.by === S.mode;
+  if (!hide && S.roll) {
+    $('l0').textContent = GENRE[S.roll[0]][0]; $('l1').textContent = HIST[S.roll[1]][0];
+    $('l2').textContent = S.roll[2] === 20 ? 'Natural 20' : S.roll[2] === 1 ? 'Natural 1' : 'Rolled ' + S.roll[2];
+  }
+  [0, 1].forEach(i => { const b = $('h' + i); b.disabled = !S.roll || hide; b.setAttribute('aria-pressed', S.hold[i]); b.textContent = S.hold[i] ? 'Held' : 'Hold'; });
+  const rolled = S.by === 'dice' && S.roll;
+  $('roll').textContent = !rolled ? 'Roll' : S.left < 1 ? 'Start over' : 'Reroll'; $('roll').disabled = !!hide || !live().length;
+  $('left').textContent = !rolled ? 'First roll is free, then you get three rerolls.' : S.left < 1 ? 'Out of rerolls. Play it, or start over.' : `${S.left} reroll${S.left > 1 ? 's' : ''} left`;
+  $('find').textContent = S.by === 'ask' && S.asked === JSON.stringify(S.ans) ? 'Another one' : 'Find my game';
+  card(hide || !mine); shortlist(hide || !mine); faces(); bench();
+}
+function card(empty) {
+  const c = $('card'), g = !empty && byId(S.pick);
+  if (!g) {
+    const choose = !empty && S.choose && S.by === 'dice' && S.roll;
+    c.innerHTML = `<div class="art" style="--c:${choose ? '#8ff0c8' : '#f5b0d0'}">${ICO}<b>${choose ? 'Natural 20' : 'Tonight you play…'}</b></div><div class="body"><h2>${choose ? 'You choose' : 'Nothing picked yet'}</h2><p>${choose ? 'Pick anything from the shortlist below.' : S.mode === 'dice' ? 'Roll the dice and your game lands here.' : 'Answer the four questions and your game lands here.'}</p>${choose && S.note ? `<p class="small">${esc(S.note)}</p>` : ''}</div>`;
+    return;
+  }
+  c.innerHTML = `<div class="art" style="--c:${kind(g)[1]}">${ICO}<b>${kind(g)[0]}</b></div>
+  <div class="body"><h2>${esc(g.n)}</h2><p>${esc(S.why)}</p>${S.note ? `<p class="small">${esc(S.note)}</p>` : ''}
+  <dl class="facts"><div><dt>played</dt><dd>${g.m ? hours(g.m) : 'Never'}</dd></div>${g.m && g.l ? `<div><dt>last played</dt><dd>${ago(g.l)}</dd></div>` : ''}</dl>
+  <p class="small">${esc(g.t.slice(0, 5).join(', ') || 'No tags from Steam yet')}</p>
+  <div class="btns"><a class="btn go" id="play" href="steam://run/${+g.id}">Play in Steam</a><a class="btn alt" href="https://store.steampowered.com/app/${+g.id}/" target="_blank" rel="noopener">Store page</a><button class="alt" id="benchit">Bench it</button></div></div>`;
+  if (g.a) { const im = new Image(); im.alt = ''; im.onload = () => c.querySelector('.art') && byId(S.pick) === g && c.querySelector('.art').append(im); im.src = 'https://shared.akamai.steamstatic.com/store_item_assets/' + g.a; }
+  $('play').onclick = () => { S.left = REROLLS; save(); };
+  $('benchit').onclick = () => benchIt(g);
+}
+function shortlist(empty) {
+  const L = empty ? [] : S.list.map(byId).filter(Boolean), dice = S.by === 'dice', free = !dice || S.choose;
+  $('shorth').textContent = L.length && !dice ? 'Also a good fit' : 'In the running';
+  $('shortp').textContent = !L.length ? 'The shortlist shows up here once you roll or answer.' : S.roll && dice && S.roll[2] === 1 ? 'Fate skipped this list.' : dice ? (free ? 'Natural 20: tap the one you want.' : 'The number is what the game die had to land on.') : 'Tap one to swap to it.';
+  $('short').innerHTML = L.map((g, i) => {
+    const nums = []; if (dice) for (let d = 2; d < 20; d++) if (slot(d, L.length) === i) nums.push(d);
+    return `<li><button data-id="${+g.id}" ${free ? '' : 'disabled'} aria-current="${g.id === S.pick}">${dice ? `<span class="n">${nums.length > 3 ? nums[0] + '+' : nums.join(', ')}</span>` : ''}<span><span class="t">${esc(g.n)}</span><small>${g.m ? hours(g.m) + ', ' + ago(g.l) : 'Never played'}</small></span></button></li>`;
+  }).join('');
+}
+function faces() {
+  const all = live(), draw = (el, arr, test, die) => {
+    const n = arr.map((_, i) => all.filter(g => test(g, i)).length), top = Math.max(1, all.length);
+    $(el).innerHTML = arr.map((x, i) => `<button data-die="${die}" data-face="${i}" aria-pressed="${S.hold[die] && S.roll && S.roll[die] === i}"><span class="n">${i + 1}</span><span>${x[0]}${die && HTIP[i] ? `<br><span class="small">${HTIP[i]}</span>` : ''}</span><i style="align-self:center"><u style="width:${n[i] / top * 100}%"></u></i><em>${n[i]}</em></button>`).join('');
+  };
+  draw('f0', GENRE, inGenre, 0); draw('f1', HIST, (g, i) => HIST[i][1](g), 1);
+}
+function bench() {
+  const b = S.bench.map(byId).filter(Boolean);
+  $('benchp').textContent = b.length ? 'These never come up. Tap one to put it back in play.' : 'Benched games never come up again until you bring them back. Nothing is benched.';
+  $('benched').innerHTML = b.map(g => `<button data-id="${+g.id}">${esc(g.n)}</button>`).join('');
+}
+let sayT;
+function benchIt(g) {
+  const before = JSON.stringify(S);
+  S.bench.push(g.id); S.list = S.list.filter(i => i !== g.id);
+  if (S.list.length) {
+    S.pick = one(S.list); S.note = '';
+    S.why = S.by === 'ask' ? reason(score(byId(S.pick))) : 'Next off the shortlist, since you benched the last one.';
+  } else { S.pick = null; S.choose = false; }
+  save(); render();
+  $('say').hidden = false; $('say').firstChild.textContent = `${g.n} is benched.`;
+  $('say').lastChild.onclick = () => { S = JSON.parse(before); save(); render(); $('say').hidden = true; };
+  clearTimeout(sayT); sayT = setTimeout(() => $('say').hidden = true, 7000);
+}
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+function showCard() { const r = $('card').getBoundingClientRect(); if (r.top > innerHeight * .7) $('card').scrollIntoView({behavior: calm.matches ? 'auto' : 'smooth', block: 'center'}); }
+
+/* ---------- the dice: real solids, turned with a rotation matrix ---------- */
+const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2], cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const mul = (a, k) => a.map(x => x * k), add = (a, b) => a.map((x, i) => x + b[i]), unit = a => mul(a, 1 / Math.hypot(...a));
+const by = (M, v) => M.map(r => dot(r, v)), mm = (A, B) => A.map(r => [0, 1, 2].map(j => r[0]*B[0][j] + r[1]*B[1][j] + r[2]*B[2][j]));
+const turn = (ax, t) => { const [x, y, z] = unit(ax), c = Math.cos(t), s = Math.sin(t), k = 1 - c; return [[c+x*x*k, x*y*k-z*s, x*z*k+y*s], [y*x*k+z*s, c+y*y*k, y*z*k-x*s], [z*x*k-y*s, z*y*k+x*s, c+z*z*k]]; };
+function solid(V, size, tilt, text) {
+  V = V.map(unit); const F = [], n = V.length;
+  /* every plane through three corners with all the others behind it is a face */
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) {
+    let N = cross(add(V[j], mul(V[i], -1)), add(V[k], mul(V[i], -1))); if (Math.hypot(...N) < 1e-6) continue;
+    N = unit(N); let d = dot(N, V[i]); if (d < 0) { N = mul(N, -1); d = -d; }
+    if (d < 1e-6 || V.some(v => dot(N, v) > d + 1e-6) || F.some(f => dot(f.N, N) > .9999)) continue;
+    const C = mul(N, d), P = V.filter(v => dot(N, v) > d - 1e-6), u = unit(add(P[0], mul(C, -1))), w = cross(N, u);
+    P.sort((a, b) => Math.atan2(dot(a, w), dot(a, u)) - Math.atan2(dot(b, w), dot(b, u)));
+    const up = P.length === 4 ? unit(add(add(P[0], P[1]), mul(C, -2))) : unit(add(P[0], mul(C, -1)));
+    F.push({N, C, P, up});
+  }
+  return {F, size, tilt, text};
+}
+const G = (1 + Math.sqrt(5)) / 2, cube = [], ico = [];
+for (const a of [-1, 1]) for (const b of [-1, 1]) { for (const c of [-1, 1]) cube.push([a, b, c]); ico.push([0, a, b*G], [a, b*G, 0], [b*G, 0, a]); }
+const DICE = [
+  {...solid([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]], .47, mm(turn([1,0,0], .22), turn([0,1,0], -.2)), .42), rgb: [255,209,102]},
+  {...solid(cube, .47, mm(turn([1,0,0], .42), turn([0,1,0], -.5)), .62), rgb: [121,220,208]},
+  {...solid(ico, .46, mm(turn([1,0,0], .06), turn([0,1,0], -.06)), .27), rgb: [255,243,230]}];
+const rest = (D, f) => { const {N, up} = D.F[f]; return mm(D.tilt, [cross(up, N), up, N]); };
+const LIGHT = unit([-.35, .55, 1]);
+function draw(i, M, lift) {
+  const c = $('c' + i), D = DICE[i], w = c.clientWidth * Math.min(2, devicePixelRatio || 1); if (!w) return;
+  if (c.width !== Math.round(w)) c.width = c.height = Math.round(w);
+  const x = c.getContext('2d'), R = c.width * D.size * .86, cx = c.width / 2, cy = c.width * .47 - lift * c.width * .16;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.width);
+  x.fillStyle = 'rgba(45,4,24,.42)'; x.beginPath(); x.ellipse(cx + R * .1, c.width * .47 + R * .93, R * (.78 - lift * .25), R * (.17 - lift * .06), 0, 0, 7); x.fill();
+  D.F.forEach((f, k) => {
+    const N = by(M, f.N); if (N[2] < .02) return;
+    const l = .56 + .48 * Math.max(0, dot(N, LIGHT));
+    x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath();
+    f.P.forEach((p, j) => { const q = by(M, p); x[j ? 'lineTo' : 'moveTo'](cx + q[0] * R, cy - q[1] * R); }); x.closePath();
+    x.fillStyle = `rgb(${D.rgb.map(v => Math.min(255, v * l | 0))})`; x.fill();
+    x.lineJoin = 'round'; x.lineWidth = Math.max(1.5, R * .022); x.strokeStyle = `rgba(255,255,255,.55)`; x.stroke();
+    if (N[2] < .25) return;
+    const C = by(M, f.C), U = by(M, f.up), W = by(M, cross(f.up, f.N)), s = String(k + 1);
+    x.setTransform(W[0], -W[1], -U[0], U[1], cx + C[0] * R, cy - C[1] * R);
+    x.fillStyle = '#2a0f2d'; x.font = `800 ${R * D.text}px Gabarito, Figtree, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(s, 0, R * D.text * .06);
+    if (DICE[i].F.length > 8 && (s === '6' || s === '9')) x.fillRect(-R * .07, R * D.text * .44, R * .14, R * .025);
+  });
+}
+const still = () => [0, 1, 2].forEach(i => { const f = S.roll ? S.roll[i] - (i === 2 ? 1 : 0) : [7, 5, 19][i]; draw(i, rest(DICE[i], f), 0); });
+let busy = false;
+function throwDice(which) {
+  const done = () => { if (!busy) return; busy = false; render(); still(); showCard(); };
+  busy = true;
+  if (calm.matches || document.hidden) return done();
+  render(true); which.forEach((on, i) => { if (on) $('l' + i).textContent = '…'; });
+  const T = 1250, t0 = performance.now(), spin = which.map(() => [[Math.random() - .5, Math.random() - .5, (Math.random() - .5) * .6 + .01], 13 + Math.random() * 5]);
+  const step = t => {
+    if (!busy) return;
+    which.forEach((on, i) => {
+      const k = Math.min(1, Math.max(0, (t - t0) / (T - 260 + i * 130))), e = Math.pow(1 - k, 2.4), f = S.roll[i] - (i === 2 ? 1 : 0), R = rest(DICE[i], f);
+      if (on) draw(i, mm(turn(spin[i][0], spin[i][1] * e), R), Math.abs(Math.cos(k * k * 9.42)) * Math.pow(1 - k, 1.5)); else draw(i, R, 0);
+    });
+    if (t - t0 < T) requestAnimationFrame(step); else done();
+  };
+  requestAnimationFrame(step); setTimeout(done, T + 400);
+}
+
+/* ---------- controls ---------- */
+const mode = m => { S.mode = m; save(); render(busy); if (m === 'dice') still(); };
+$('tab-dice').onclick = () => mode('dice'); $('tab-ask').onclick = () => mode('ask');
+document.querySelector('.tabs').onkeydown = e => { if (/Arrow(Left|Right)/.test(e.key)) { const m = S.mode === 'dice' ? 'ask' : 'dice'; mode(m); $('tab-' + m).focus(); } };
+$('roll').onclick = () => busy || roll();
+[0, 1].forEach(i => $('h' + i).onclick = () => { S.hold[i] = !S.hold[i]; save(); render(); });
+document.querySelector('.faces').onclick = e => {
+  const b = e.target.closest('button'); if (!b || busy) return; const d = +b.dataset.die, f = +b.dataset.face, same = S.hold[d] && S.roll && S.roll[d] === f;
+  if (same) { S.hold[d] = false; save(); render(); }
+  else { if (!S.roll) S.roll = [7, 5, 20]; S.roll[d] = f; S.hold[d] = true; S.by = S.by === 'dice' ? null : S.by; S.left = REROLLS; S.mode = 'dice'; save(); render(); still(); $('l2').textContent = 'Ready to roll'; $('tray').scrollIntoView({behavior: calm.matches ? 'auto' : 'smooth', block: 'center'}); }
+  document.querySelector(`.faces [data-die="${d}"][data-face="${f}"]`).focus({preventScroll: true});
+};
+$('ask').onsubmit = e => { e.preventDefault(); ask(); };
+$('ask').onchange = e => { S.ans[e.target.name] = e.target.value; save(); render(); };
+$('short').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const g = byId(+b.dataset.id);
+  S.pick = g.id; S.why = S.by === 'ask' ? reason(score(g)) : 'Natural 20, and this is what you chose.'; save(); render(); showCard();
+};
+$('benched').onclick = e => { const b = e.target.closest('button'); if (b) { S.bench = S.bench.filter(i => i !== +b.dataset.id); save(); render(); } };
+$('qs').innerHTML = QS.map(([k, q, o]) => `<fieldset><legend>${q}</legend><div class="opts">${o.map(([v, l]) => `<label><input type="radio" name="${k}" id="${k}-${v}" value="${v}"><span>${l}</span></label>`).join('')}</div></fieldset>`).join('');
+
+/* ---------- start ---------- */
+(async () => {
+  let real = null;
+  try { const r = await fetch('library.json', {cache: 'no-cache'}); if (r.ok) { const j = await r.json(); if (Array.isArray(j.games) && j.games.length) real = j; } } catch {}
+  lib = real ? real.games.map(g => ({id: +g.id, n: String(g.n), m: +g.m || 0, r: +g.r || 0, l: +g.l || 0, t: g.t || [], p: g.p || [], a: g.a})) : SAMPLE;
+  $('count').textContent = real ? `${lib.length} games from Steam, updated ${new Date(real.updated * 1000).toLocaleDateString(undefined, {day: 'numeric', month: 'long'})}` : `${lib.length} sample games with made-up hours, until your library is connected`;
+  let kept = window.claude?.hot?.data?.s; if (!kept) try { kept = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (kept && kept.ans) {
+    S = {...S, ...kept, ans: {...S.ans, ...kept.ans}};
+    if (S.pick && !byId(S.pick)) { S.pick = null; S.list = []; S.by = null; }
+  }
+  try { window.claude?.hot?.snapshot(() => ({s: S})); } catch {}
+  QS.forEach(([k]) => { const i = $(`${k}-${S.ans[k]}`); if (i) i.checked = true; });
+  render(); still(); document.fonts?.ready.then(() => busy || still());
+  const ro = new ResizeObserver(() => busy || still()); ro.observe($('tray'));
+})();
+}
+</script>
+</body>
+</html>

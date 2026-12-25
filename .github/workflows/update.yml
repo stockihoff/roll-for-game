@@ -1,0 +1,63 @@
+name: Update library and publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 18 * * *"   # 18:17 UTC, about 4 am in Adelaide
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fetch the Steam library
+        run: python3 scripts/update_library.py
+        env:
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+          STEAM_ID: "76561198164550547"
+          HIDE_APPIDS: ${{ vars.HIDE_APPIDS }}
+
+      # Saving it also stops GitHub pausing the schedule after 60 quiet days.
+      - name: Save the library
+        run: |
+          if [ -f library.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add library.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Update library"
+              git pull --rebase --quiet
+              git push
+            fi
+          fi
+
+      - name: Gather the page
+        run: |
+          mkdir _site
+          cp index.html _site/
+          if [ -f library.json ]; then
+            python3 -c "import json; d = json.load(open('library.json')); d.pop('details', None); json.dump(d, open('_site/library.json', 'w'), ensure_ascii=False, separators=(',', ':'))"
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
